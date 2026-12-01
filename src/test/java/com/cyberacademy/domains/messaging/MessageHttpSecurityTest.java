@@ -5,8 +5,8 @@ import com.cyberacademy.security.*;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
@@ -19,8 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class MessageHttpSecurityTest {
     @Autowired MockMvc mvc;
-    @MockBean MessageService messages;
-    @MockBean SessionService sessions;
+    @MockitoBean MessageService messages;
+    @MockitoBean SessionService sessions;
     private final String payload = """
         {"audience":"ALL","recipientIds":[],"body":"Aviso","requestId":"00000000-0000-0000-0000-000000000001"}
         """;

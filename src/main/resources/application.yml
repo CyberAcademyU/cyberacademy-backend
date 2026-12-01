@@ -113,7 +113,9 @@ app:
 management:
   endpoints:
     # Ningún endpoint de actuator se expone salvo los listados abajo.
-    enabled-by-default: false
+    # Spring Boot 4: sustituye a enabled-by-default=false.
+    access:
+      default: none
     web:
       exposure:
         # Solo health: permite que Render detecte una instancia colgada.
@@ -121,7 +123,7 @@ management:
         include: health
   endpoint:
     health:
-      enabled: true
+      access: read-only
       # Sin detalles: público pero sin filtrar componentes, versiones ni estado de la BD.
       show-details: never
   health:

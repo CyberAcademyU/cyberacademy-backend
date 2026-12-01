@@ -1,6 +1,6 @@
 package com.cyberacademy.domains.rocu;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -167,10 +167,10 @@ public class GeminiService {
                     .body(body).retrieve().body(JsonNode.class);
             if (result == null) throw unavailable();
             var candidate = result.path("candidates").path(0);
-            if (!"STOP".equals(candidate.path("finishReason").asText())) throw unavailable();
+            if (!"STOP".equals(candidate.path("finishReason").asString())) throw unavailable();
             var text = new StringBuilder();
             for (var part : candidate.path("content").path("parts")) {
-                if (!part.path("thought").asBoolean()) text.append(part.path("text").asText(""));
+                if (!part.path("thought").asBoolean()) text.append(part.path("text").asString(""));
             }
             String reply = text.toString().strip();
             if (reply.isEmpty()) throw unavailable();

@@ -1,8 +1,8 @@
 package com.cyberacademy.domains.auth.service;
 
 import com.cyberacademy.exception.EmailDeliveryException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -31,7 +31,7 @@ import java.util.Set;
 @ConditionalOnProperty(name = "security.mail.transport", havingValue = "gmail-api")
 public class GmailApiEmailTransport implements EmailTransport {
     private static final Logger log = LoggerFactory.getLogger(GmailApiEmailTransport.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> SAFE_CODES = Set.of(
             "invalid_grant", "invalid_client", "invalid_request", "unauthorized_client",
             "unsupported_grant_type", "access_denied", "invalid_scope",
@@ -146,9 +146,9 @@ public class GmailApiEmailTransport implements EmailTransport {
     private String safeErrorCode(String body) {
         try {
             JsonNode error = JSON.readTree(body).path("error");
-            String code = error.isTextual() ? error.asText() : error.path("status").asText();
+            String code = error.isString() ? error.asString() : error.path("status").asString();
             return SAFE_CODES.contains(code) ? code : "no_disponible";
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) { // JacksonException es unchecked en Jackson 3
             return "no_disponible";
         }
     }

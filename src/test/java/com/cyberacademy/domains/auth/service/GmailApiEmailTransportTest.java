@@ -1,7 +1,7 @@
 package com.cyberacademy.domains.auth.service;
 
 import com.cyberacademy.exception.EmailDeliveryException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -92,7 +92,7 @@ class GmailApiEmailTransportTest {
                 .andExpect(header("Authorization", "Bearer access"))
                 .andExpect(request -> {
                     var body = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString();
-                    String raw = new ObjectMapper().readTree(body).get("raw").asText();
+                    String raw = JsonMapper.builder().build().readTree(body).get("raw").asString();
                     String mime = new String(Base64.getUrlDecoder().decode(raw), StandardCharsets.UTF_8);
                     assertTrue(mime.contains("student@example.com"));
                     assertTrue(mime.contains("123456"));
