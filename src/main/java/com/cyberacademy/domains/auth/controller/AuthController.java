@@ -117,7 +117,13 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<Void>> refresh(HttpServletRequest request, HttpServletResponse response) {
         String token = SessionCookies.read(request, SessionCookies.REFRESH);
-        rateLimit.check("refresh:" + (token == null ? "missing" : SessionService.hash(token)));
+        // Sin cookie no hay nada que comprobar ni que proteger. Antes todos los visitantes
+        // anónimos compartían la clave "refresh:missing" (5 intentos/15 min en todo el sitio)
+        // y también gastaban el límite por IP de quienes sí tienen sesión.
+        if (token == null || token.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error("Sesión no válida"));
+        }
+        rateLimit.check("refresh:" + SessionService.hash(token));
         var tokens = sessions.rotate(token);
         if (tokens == null) {
             cookies.clear(response);
