@@ -14,9 +14,9 @@ RUN groupadd --system app && useradd --system --gid app --no-create-home app
 COPY --from=build --chown=app:app /app/target/backend-0.0.1-SNAPSHOT.jar app.jar
 USER app
 
-# La JVM ajusta el heap a la memoria del contenedor (512 MB en Render Free) y deja margen
-# para metaspace e hilos, en lugar de que Render la mate por exceso de memoria.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+# Heap = 50 % de la memoria del contenedor (256 MB de 512 MB en Render Free). El resto lo usan
+# metaspace, hilos y caché de código: con 75 % Render mataba el contenedor por memoria.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
