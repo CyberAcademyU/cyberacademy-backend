@@ -3,9 +3,9 @@ package com.cyberacademy.config;
 import io.micrometer.registry.otlp.OtlpMeterRegistry;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.actuate.autoconfigure.metrics.MetricsAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.metrics.export.otlp.OtlpMetricsExportAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.metrics.export.otlp.OtlpMetricsProperties;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration;
+import org.springframework.boot.micrometer.metrics.autoconfigure.export.otlp.OtlpMetricsExportAutoConfiguration;
+import org.springframework.boot.micrometer.metrics.autoconfigure.export.otlp.OtlpMetricsProperties;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -34,7 +34,7 @@ class GrafanaMetricsConfigurationTest {
     void onlyHealthEndpointIsExposedByDefault() {
         runner.run(context -> {
             assertThat(context).doesNotHaveBean(OtlpMeterRegistry.class);
-            assertThat(context.getEnvironment().getProperty("management.endpoints.enabled-by-default")).isEqualTo("false");
+            assertThat(context.getEnvironment().getProperty("management.endpoints.access.default")).isEqualTo("none");
             // Solo health (sin detalles) para el health check de Render; metrics sigue en 404.
             assertThat(context.getEnvironment().getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
             assertThat(context.getEnvironment().getProperty("management.endpoints.web.exposure.exclude")).isNull();

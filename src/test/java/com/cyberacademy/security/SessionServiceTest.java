@@ -128,7 +128,9 @@ class SessionServiceTest {
 
     @Test void idleSessionsCannotAuthenticateRefreshOrBeRevived() {
         var tokens = sessions.create(user.getId());
-        db.update("UPDATE auth_session_families SET last_activity_at=?", OffsetDateTime.now().minusMinutes(15));
+        // 1 s más allá del límite: en Windows dos OffsetDateTime.now() seguidos pueden coincidir y
+        // H2 2.4 redondea a microsegundos, así que justo en la frontera el resultado era aleatorio.
+        db.update("UPDATE auth_session_families SET last_activity_at=?", OffsetDateTime.now().minusMinutes(15).minusSeconds(1));
         assertNull(sessions.authenticate(tokens.access()));
         assertNull(sessions.rotate(tokens.refresh()));
         assertNull(sessions.activity(tokens.access(), 0));
