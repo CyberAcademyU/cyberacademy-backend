@@ -92,6 +92,10 @@ public class ModuleService {
     @Transactional(readOnly = true)
     public ModuleResponse getModule(UUID moduleId) {
         CourseModule module = findModule(moduleId);
+        if (!module.isActive()) {
+            User user = currentUserProvider.requireCurrentUser();
+            if (user.getRole() != com.cyberacademy.domains.auth.model.UserRole.ADMIN) requireInactiveModuleHistory(user, module);
+        }
         return toModuleResponse(module, sortedSections(moduleId));
     }
 
@@ -415,9 +419,20 @@ public class ModuleService {
         return locked;
     }
 
+    /**
+     * Un módulo inactivo (borrador o despublicado) solo lo ve el estudiante que ya lo empezó,
+     * para conservar su historial. Para el resto no existe: se responde 404, igual que con un id
+     * desconocido, para no revelar borradores.
+     */
+    private void requireInactiveModuleHistory(User student, CourseModule target) {
+        if (moduleProgressRepository.findByUserIdAndModuleId(student.getId(), target.getId()).isEmpty()) {
+            throw new ResourceNotFoundException("Módulo no encontrado");
+        }
+    }
+
     public void requireModuleAccess(User student, CourseModule target) {
         if (!target.isActive()) {
-            // El historial de un módulo inactivo sigue disponible para su estudiante.
+            requireInactiveModuleHistory(student, target);
             return;
         }
         List<CourseModule> modules = moduleRepository.findByActiveTrueOrderByOrderIndexAsc().stream()

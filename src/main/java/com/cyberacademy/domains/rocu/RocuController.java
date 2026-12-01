@@ -2,7 +2,7 @@ package com.cyberacademy.domains.rocu;
 
 import com.cyberacademy.common.ApiResponse;
 import com.cyberacademy.domains.auth.service.RateLimitService;
-import jakarta.servlet.http.HttpServletRequest;
+import com.cyberacademy.security.CurrentUserProvider;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
+/** Chat de Rocu. Requiere sesión (SecurityConfig): el límite y el coste se asignan por usuario. */
 @RestController
 @RequestMapping("/rocu")
 public class RocuController {
@@ -21,16 +22,19 @@ public class RocuController {
     private final GeminiService gemini;
     private final RateLimitService limits;
     private final AssessmentGuard assessments;
+    private final CurrentUserProvider currentUser;
 
-    public RocuController(GeminiService gemini, RateLimitService limits, AssessmentGuard assessments) {
+    public RocuController(GeminiService gemini, RateLimitService limits, AssessmentGuard assessments,
+                          CurrentUserProvider currentUser) {
         this.gemini = gemini;
         this.limits = limits;
         this.assessments = assessments;
+        this.currentUser = currentUser;
     }
 
     @PostMapping("/chat")
-    public ApiResponse<String> chat(@Valid @RequestBody Chat chat, HttpServletRequest request) {
-        limits.checkChat(request.getRemoteAddr());
+    public ApiResponse<String> chat(@Valid @RequestBody Chat chat) {
+        limits.checkChat(currentUser.requireCurrentUser().getId());
         if (assessments.matches(chat.message())) return ApiResponse.ok("Respuesta de Rocu", AssessmentGuard.RESPONSE);
         return ApiResponse.ok("Respuesta de Rocu", gemini.reply(chat));
     }

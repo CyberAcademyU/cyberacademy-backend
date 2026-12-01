@@ -45,8 +45,9 @@ class SecurityHeadersTest {
     }
 
     @Test
-    void hstsOnlyOnSecureConnections() throws Exception {
+    void hstsIsSentEvenWhenTheProxyTerminatesTls() throws Exception {
+        // Render termina TLS: la app ve HTTP. Los navegadores ignoran HSTS recibido por HTTP.
         assertEquals("max-age=31536000; includeSubDomains", run(true).getHeader("Strict-Transport-Security"));
-        assertNull(run(false).getHeader("Strict-Transport-Security"));
+        assertEquals("max-age=31536000; includeSubDomains", run(false).getHeader("Strict-Transport-Security"));
     }
 }

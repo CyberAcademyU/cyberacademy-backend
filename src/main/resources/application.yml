@@ -1,9 +1,10 @@
 server:
   port: 8080
-  # Detrás de Render/Cloudflare la IP del cliente llega en X-Forwarded-For.
-  # Sin esto, getRemoteAddr() devuelve la IP del proxy y RateLimitService aplica
-  # un único límite global de 50 intentos/15 min a todos los usuarios a la vez.
-  forward-headers-strategy: framework
+  # Detrás de Render/Cloudflare la IP del cliente llega en X-Forwarded-For y la calcula
+  # security.ClientIp recorriendo la cadena desde la derecha. NO usar "framework": toma la
+  # primera IP de la izquierda, que la escribe el cliente, y permite saltarse el rate limit
+  # inventando IPs.
+  forward-headers-strategy: none
   # En un deploy, Render envía SIGTERM: esperamos a que terminen las peticiones en vuelo
   # en lugar de cortarlas (ver spring.lifecycle.timeout-per-shutdown-phase).
   shutdown: graceful

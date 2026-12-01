@@ -43,9 +43,9 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
         response.setHeader("Permissions-Policy", PERMISSIONS);
 
-        if (request.isSecure()) {
-            response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-        }
+        // Siempre: detrás de Render la app ve HTTP y request.isSecure() es falso, y los
+        // navegadores ignoran HSTS recibido por HTTP (en local no tiene efecto).
+        response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 
         filterChain.doFilter(request, response);
     }
