@@ -5,7 +5,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.autoconfigure.metrics.MetricsAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.metrics.export.otlp.OtlpMetricsExportAutoConfiguration;
-import org.springframework.boot.actuate.autoconfigure.metrics.export.otlp.OtlpProperties;
+import org.springframework.boot.actuate.autoconfigure.metrics.export.otlp.OtlpMetricsProperties;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -31,11 +31,14 @@ class GrafanaMetricsConfigurationTest {
             .withConfiguration(AutoConfigurations.of(MetricsAutoConfiguration.class, OtlpMetricsExportAutoConfiguration.class));
 
     @Test
-    void exportAndManagementEndpointsAreDisabledByDefault() {
+    void onlyHealthEndpointIsExposedByDefault() {
         runner.run(context -> {
             assertThat(context).doesNotHaveBean(OtlpMeterRegistry.class);
             assertThat(context.getEnvironment().getProperty("management.endpoints.enabled-by-default")).isEqualTo("false");
-            assertThat(context.getEnvironment().getProperty("management.endpoints.web.exposure.exclude")).isEqualTo("*");
+            // Solo health (sin detalles) para el health check de Render; metrics sigue en 404.
+            assertThat(context.getEnvironment().getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
+            assertThat(context.getEnvironment().getProperty("management.endpoints.web.exposure.exclude")).isNull();
+            assertThat(context.getEnvironment().getProperty("management.endpoint.health.show-details")).isEqualTo("never");
         });
     }
 
@@ -47,10 +50,11 @@ class GrafanaMetricsConfigurationTest {
                 "GRAFANA_OTLP_AUTHORIZATION=Basic test-credential"
         ).run(context -> {
             assertThat(context).hasSingleBean(OtlpMeterRegistry.class);
-            OtlpProperties properties = context.getBean(OtlpProperties.class);
+            OtlpMetricsProperties properties = context.getBean(OtlpMetricsProperties.class);
             assertThat(properties.getUrl()).isEqualTo("https://metrics.example.com/otlp/v1/metrics");
             assertThat(properties.getHeaders()).containsEntry("Authorization", "Basic test-credential");
-            assertThat(properties.getResourceAttributes()).containsEntry("service.name", "cyberacademy-backend");
+            assertThat(context.getEnvironment().getProperty("management.opentelemetry.resource-attributes.service.name"))
+                    .isEqualTo("cyberacademy-backend");
         });
     }
 

@@ -35,7 +35,8 @@ public class GoogleLoginController {
     }
     @PostMapping({"", "/link"})
     public ApiResponse<AuthResponse> login(@Valid @RequestBody Credential body, HttpServletRequest req, HttpServletResponse res) {
-        limits.check("google:" + SessionService.hash(body.credential()));
+        // Por IP: el hash del token cambiaba en cada intento y no limitaba nada.
+        limits.checkOrigin("google");
         var token = google.verify(body.credential(), SessionCookies.read(req, "ca_google_nonce"));
         boolean link = req.getRequestURI().endsWith("/link");
         var user = google.resolve(token, link ? current.requireCurrentUser() : null, body.firstName(), body.lastName());

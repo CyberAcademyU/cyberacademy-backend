@@ -53,9 +53,11 @@ public class SecurityConfig {
                 .requestMatchers("/auth/**").permitAll()
                 // Catálogo público (página "Explorar"): solo GET
                 .requestMatchers(HttpMethod.GET, "/public/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/rocu/chat").permitAll()
                 // /error debe ser público: si no, los errores se enmascaran como 401
                 .requestMatchers("/error").permitAll()
+                // Health check de Render. Público pero sin detalles
+                // (management.endpoint.health.show-details=never).
+                .requestMatchers("/actuator/health").permitAll()
                 // Panel de administración: solo ADMIN (además del @PreAuthorize del controlador)
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/messages", "/messages/**").hasRole("STUDENT")
@@ -80,6 +82,9 @@ public class SecurityConfig {
         config.setAllowedHeaders(List.of("Content-Type", "Accept", "X-Requested-With"));
         config.setExposedHeaders(List.of("Retry-After"));
         config.setAllowCredentials(true);
+        // Cachea el preflight (OPTIONS) 1 hora en el navegador. Sin esto, cada petición
+        // con Authorization dispara un OPTIONS extra contra un backend lento.
+        config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

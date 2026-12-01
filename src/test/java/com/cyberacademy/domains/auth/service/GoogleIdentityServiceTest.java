@@ -71,4 +71,21 @@ class GoogleIdentityServiceTest {
         assertEquals("Ana", user.getFirstName());
         assertEquals("Pérez", user.getLastName());
     }
+
+    private Jwt token(String issuer) {
+        return Jwt.withTokenValue("t").header("alg", "RS256").subject("google-subject")
+                .claim("iss", issuer).audience(java.util.List.of("web")).claim("azp", "web")
+                .expiresAt(java.time.Instant.now().plusSeconds(300)).claim("nonce", "n1")
+                .claim("email", "alumno@gmail.com").claim("email_verified", true).build();
+    }
+
+    @Test void acceptsBothIssuerFormsThatGoogleEmits() {
+        assertTrue(service.hasValidClaims(token("https://accounts.google.com"), "n1"));
+        assertTrue(service.hasValidClaims(token("accounts.google.com"), "n1"));
+    }
+
+    @Test void rejectsForeignIssuerAndWrongNonce() {
+        assertFalse(service.hasValidClaims(token("https://evil.example"), "n1"));
+        assertFalse(service.hasValidClaims(token("https://accounts.google.com"), "otro"));
+    }
 }
