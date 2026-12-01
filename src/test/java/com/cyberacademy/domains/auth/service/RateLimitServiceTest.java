@@ -66,7 +66,7 @@ class RateLimitServiceTest {
         AuthService auth = new AuthService(users, mock(EmailOtpRepository.class), mock(RevokedTokenRepository.class),
                 limits, passwords, mock(OtpProtectionService.class), mock(JwtService.class), email,
                 mock(EmailAddressVerifier.class), transport);
-        PasswordResetService reset = new PasswordResetService(users, mock(PasswordResetCodeRepository.class), passwords, limits, email, transport);
+        PasswordResetService reset = new PasswordResetService(users, mock(PasswordResetCodeRepository.class), passwords, limits, email, transport, mock(DeviceCredentialService.class));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, reset,
                 mock(com.cyberacademy.security.SessionService.class), new com.cyberacademy.security.SessionCookies(true),
                 mock(com.cyberacademy.security.CurrentUserProvider.class), limits, transport))

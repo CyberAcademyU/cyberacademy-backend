@@ -18,6 +18,7 @@ import java.util.Locale;
 
 @Service
 public class PasswordResetService {
+    private final DeviceCredentialService devices;
     private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
     private final UserRepository users;
     private final PasswordResetCodeRepository codes;
@@ -28,7 +29,9 @@ public class PasswordResetService {
     private final SecureRandom random = new SecureRandom();
 
     public PasswordResetService(UserRepository users, PasswordResetCodeRepository codes, PasswordService passwords,
-                                RateLimitService limits, EmailService email, PasswordTransportService transport) {
+                                RateLimitService limits, EmailService email, PasswordTransportService transport,
+                                DeviceCredentialService devices) {
+        this.devices = devices;
         this.users = users;
         this.codes = codes;
         this.passwords = passwords;
@@ -81,6 +84,8 @@ public class PasswordResetService {
         user.setPasswordHash(passwords.hashPassword(resolvedPassword));
         user.setPasswordChangedAt(now);
         user.setUpdatedAt(now);
+        // Restablecer implica una posible cuenta comprometida: se revocan también las huellas.
+        devices.deleteAll(user.getId());
         return true;
     }
 }

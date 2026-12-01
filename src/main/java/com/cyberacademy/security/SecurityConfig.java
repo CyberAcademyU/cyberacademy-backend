@@ -50,6 +50,10 @@ public class SecurityConfig {
                 // Rutas públicas de autenticación
                 .requestMatchers("/auth/me").authenticated()
                 .requestMatchers("/auth/google/link").authenticated()
+                // Huella: activar, listar y desactivar exigen sesión; pedir reto y entrar son públicos
+                .requestMatchers("/auth/device/register", "/auth/device/register/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/auth/device").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/auth/device/*").authenticated()
                 .requestMatchers("/auth/**").permitAll()
                 // Catálogo público (página "Explorar"): solo GET
                 .requestMatchers(HttpMethod.GET, "/public/**").permitAll()

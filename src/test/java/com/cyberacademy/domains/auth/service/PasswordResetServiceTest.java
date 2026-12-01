@@ -22,8 +22,9 @@ class PasswordResetServiceTest {
     private final PasswordService passwords = mock(PasswordService.class);
     private final RateLimitService limits = mock(RateLimitService.class);
     private final EmailService email = mock(EmailService.class);
+    private final DeviceCredentialService devices = mock(DeviceCredentialService.class);
     private final PasswordResetService service = new PasswordResetService(users, codes, passwords, limits, email,
-            new PasswordTransportService("test-secret-at-least-32-bytes-long", false));
+            new PasswordTransportService("test-secret-at-least-32-bytes-long", false), devices);
     private final User user = new User();
     private final PasswordResetCode reset = new PasswordResetCode();
 
@@ -52,6 +53,8 @@ class PasswordResetServiceTest {
         assertTrue(reset.isUsed());
         assertEquals("new-hash", user.getPasswordHash());
         assertNotNull(user.getPasswordChangedAt());
+        // Restablecer la contraseña revoca también las huellas del usuario.
+        verify(devices).deleteAll(user.getId());
         assertFalse(service.confirm("test@example.com", "123456", "nueva123", null));
     }
 
