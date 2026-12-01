@@ -3,20 +3,22 @@ package com.cyberacademy.domains.auth.service;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.cyberacademy.exception.RateLimitException;
-import jakarta.servlet.http.HttpServletRequest;
+import com.cyberacademy.security.ClientIp;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
-/** Limitador local por correo y por dirección de conexión. */
+/** Limitador local por correo, por usuario y por IP real del cliente (ver {@link ClientIp}). */
 @Service
 public class RateLimitService {
     private static final int MAX_ATTEMPTS = 5;
     private static final int MAX_IP_ATTEMPTS = 50;
+    private static final int MAX_CHAT_MESSAGES = 50;
     private static final long WINDOW_MS = Duration.ofMinutes(15).toMillis();
 
     // Cachés separadas impiden que correos arbitrarios desplacen los límites por IP.
@@ -38,24 +40,34 @@ public class RateLimitService {
     }
 
     public void check(String key) {
-        var attributes = RequestContextHolder.getRequestAttributes();
-        HttpServletRequest request = attributes instanceof ServletRequestAttributes servlet
-                ? servlet.getRequest() : null;
-        String origin = request == null ? "unknown" : request.getRemoteAddr();
         String operation = key.substring(0, key.indexOf(':') + 1);
         // Se cuentan también las solicitudes rechazadas por el límite de correo.
         long now = clock.getAsLong();
-        long ipWait = consume(origins, operation + origin, MAX_IP_ATTEMPTS, now);
+        long ipWait = consume(origins, operation + currentOrigin(), MAX_IP_ATTEMPTS, now);
         long emailWait = consume(emails, key, MAX_ATTEMPTS, now);
         long waitMs = Math.max(ipWait, emailWait);
         if (waitMs > 0) throw new RateLimitException((waitMs + 999) / 1000);
     }
 
-    public void checkChat(String origin) {
-        long now = clock.getAsLong();
-        long wait = consume(origins, "rocu:ip:" + origin, 50, now);
-        if (wait == 0) wait = consume(origins, "rocu:total", 200, now);
+    /** Solo límite por IP, para operaciones sin un correo que limitar antes de validarlas (p. ej. Google). */
+    public void checkOrigin(String operation) {
+        long wait = consume(origins, operation + ":" + currentOrigin(), MAX_IP_ATTEMPTS, clock.getAsLong());
         if (wait > 0) throw new RateLimitException((wait + 999) / 1000);
+    }
+
+    /**
+     * Rocu exige sesión: el límite es por usuario y no hay tope global, para que nadie
+     * pueda agotar el chat de los demás.
+     */
+    public void checkChat(UUID userId) {
+        long wait = consume(emails, "rocu:user:" + userId, MAX_CHAT_MESSAGES, clock.getAsLong());
+        if (wait > 0) throw new RateLimitException((wait + 999) / 1000);
+    }
+
+    private static String currentOrigin() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servlet
+                ? ClientIp.resolve(servlet.getRequest()) : "unknown";
     }
 
     private long consume(Cache<String, RateLimitRecord> cache, String key, int limit, long now) {

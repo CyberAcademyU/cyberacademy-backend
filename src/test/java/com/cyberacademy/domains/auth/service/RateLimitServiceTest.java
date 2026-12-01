@@ -88,4 +88,32 @@ class RateLimitServiceTest {
                 .content("{\"email\":\"test@example.com\"}"))
                 .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "900"));
     }
+
+    @Test
+    void rocuLimitIsPerUserSoOneAccountCannotBlockOthers() {
+        RateLimitService limits = new RateLimitService();
+        java.util.UUID abuser = java.util.UUID.randomUUID();
+        for (int i = 0; i < 50; i++) limits.checkChat(abuser);
+        assertThrows(RateLimitException.class, () -> limits.checkChat(abuser));
+        assertDoesNotThrow(() -> limits.checkChat(java.util.UUID.randomUUID()));
+    }
+
+    @Test
+    void spoofedForwardedForDoesNotEscapeTheIpLimit() {
+        RateLimitService limits = new RateLimitService();
+        for (int i = 0; i < 51; i++) {
+            var request = new MockHttpServletRequest("POST", "/auth/login");
+            request.setRemoteAddr("10.0.0.5");
+            request.addHeader("X-Forwarded-For", "203.0.113." + i + ", 190.140.20.33");
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                    new org.springframework.web.context.request.ServletRequestAttributes(request));
+            int attempt = i;
+            try {
+                if (attempt < 50) limits.check("login:user" + attempt + "@example.com");
+                else assertThrows(RateLimitException.class, () -> limits.check("login:user" + attempt + "@example.com"));
+            } finally {
+                org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+            }
+        }
+    }
 }

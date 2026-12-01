@@ -15,6 +15,7 @@ import java.util.UUID;
 
 @Service
 public class GoogleIdentityService {
+    static final java.util.Set<String> VALID_ISSUERS = java.util.Set.of("https://accounts.google.com", "accounts.google.com");
     private final UserRepository users;
     private final PasswordService passwords;
     private final String clientId;
@@ -33,17 +34,23 @@ public class GoogleIdentityService {
         if (nonce == null || nonce.isBlank()) throw invalid();
         try {
             Jwt jwt = decoder.decode(credential);
-            if (!"https://accounts.google.com".equals(jwt.getClaimAsString("iss"))
-                    || jwt.getAudience() == null || !jwt.getAudience().contains(clientId)
-                    || (jwt.hasClaim("azp") && !clientId.equals(jwt.getClaimAsString("azp")))
-                    || jwt.getExpiresAt() == null || jwt.getSubject() == null || jwt.getSubject().isBlank()
-                    || !nonce.equals(jwt.getClaimAsString("nonce"))
-                    || !Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"))
-                    || jwt.getClaimAsString("email") == null) throw invalid();
+            if (!hasValidClaims(jwt, nonce)) throw invalid();
             return jwt;
         } catch (JwtException e) {
             throw invalid();
         }
+    }
+
+    /** Claims de un token de ID ya verificado por firma y expiración. */
+    boolean hasValidClaims(Jwt jwt, String nonce) {
+        // Google emite ambos valores de iss en tokens de ID válidos.
+        return VALID_ISSUERS.contains(jwt.getClaimAsString("iss"))
+                && jwt.getAudience() != null && jwt.getAudience().contains(clientId)
+                && (!jwt.hasClaim("azp") || clientId.equals(jwt.getClaimAsString("azp")))
+                && jwt.getExpiresAt() != null && jwt.getSubject() != null && !jwt.getSubject().isBlank()
+                && nonce.equals(jwt.getClaimAsString("nonce"))
+                && Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"))
+                && jwt.getClaimAsString("email") != null;
     }
 
     @Transactional
