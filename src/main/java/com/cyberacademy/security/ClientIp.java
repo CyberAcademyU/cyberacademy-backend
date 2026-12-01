@@ -20,8 +20,9 @@ import java.util.regex.Pattern;
  * IP que no es de confianza es el cliente. Tomar la primera de la izquierda, como hace
  * {@code ForwardedHeaderFilter}, permite a cualquiera inventarse la IP y saltarse el rate limit.
  *
- * <p>Diagnóstico: con {@code LOGGING_LEVEL_COM_CYBERACADEMY_SECURITY_CLIENTIP=DEBUG} se registra
- * la cadena recibida y la IP elegida.
+ * <p>Diagnóstico: con {@code LOGGING_LEVEL_COM_CYBERACADEMY_SECURITY=DEBUG} se registra la cadena
+ * recibida y la IP elegida. Tiene que ser a nivel de paquete: Spring pasa las variables de entorno a
+ * minúsculas y no pueden apuntar a una clase como {@code ClientIp}.
  */
 public final class ClientIp {
     private static final Logger log = LoggerFactory.getLogger(ClientIp.class);
