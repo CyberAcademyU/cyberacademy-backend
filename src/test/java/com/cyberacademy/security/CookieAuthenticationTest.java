@@ -85,6 +85,25 @@ class CookieAuthenticationTest {
         assertNull(SessionCookies.read(request, SessionCookies.ACCESS));
     }
 
+    @Test void anonymousRefreshAnswers401WithoutSpendingRateLimit() {
+        var sessions = mock(SessionService.class); var limits = mock(RateLimitService.class);
+        var controller = new AuthController(mock(AuthService.class), mock(PasswordResetService.class), sessions,
+                new SessionCookies(true), mock(CurrentUserProvider.class), limits, mock(PasswordTransportService.class));
+        var response = new MockHttpServletResponse();
+        assertEquals(401, controller.refresh(new MockHttpServletRequest("POST", "/auth/refresh"), response).getStatusCode().value());
+        verifyNoInteractions(limits, sessions);
+    }
+
+    @Test void refreshWithCookieIsStillRateLimited() {
+        var sessions = mock(SessionService.class); var limits = mock(RateLimitService.class);
+        var controller = new AuthController(mock(AuthService.class), mock(PasswordResetService.class), sessions,
+                new SessionCookies(true), mock(CurrentUserProvider.class), limits, mock(PasswordTransportService.class));
+        var request = new MockHttpServletRequest("POST", "/auth/refresh");
+        request.setCookies(new Cookie(SessionCookies.REFRESH, "some-refresh"));
+        controller.refresh(request, new MockHttpServletResponse());
+        verify(limits).check("refresh:" + SessionService.hash("some-refresh"));
+    }
+
     @Test void staleLogoutDoesNotDeleteCookiesFromNewLogin() {
         var sessions = mock(SessionService.class);
         var controller = new AuthController(mock(AuthService.class), mock(PasswordResetService.class), sessions,
