@@ -48,7 +48,6 @@ spring:
       connection-timeout: 20000
 
   jpa:
-    database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
       ddl-auto: validate # Requisito del proyecto: no modificar la BD automáticamente
     show-sql: false
@@ -148,5 +147,8 @@ management:
         step: 60s
         headers:
           Authorization: ${GRAFANA_OTLP_AUTHORIZATION:}
-        resource-attributes:
-          service.name: cyberacademy-backend
+  # Desde Spring Boot 3.4 los atributos de recurso OTLP se definen aquí (antes en
+  # management.otlp.metrics.export.resource-attributes, que ya no existe).
+  opentelemetry:
+    resource-attributes:
+      service.name: cyberacademy-backend
