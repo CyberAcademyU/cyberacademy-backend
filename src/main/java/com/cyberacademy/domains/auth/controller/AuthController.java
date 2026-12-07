@@ -1,26 +1,35 @@
 package com.cyberacademy.domains.auth.controller;
 
 import com.cyberacademy.common.ApiResponse;
-
 import com.cyberacademy.domains.auth.dto.*;
 import com.cyberacademy.domains.auth.service.AuthService;
 import com.cyberacademy.domains.auth.service.PasswordResetService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import com.cyberacademy.security.SessionService;
-import com.cyberacademy.security.SessionCookies;
+import com.cyberacademy.domains.auth.service.RateLimitService;
 import com.cyberacademy.security.CurrentUserProvider;
 import com.cyberacademy.security.PasswordTransportService;
-import com.cyberacademy.domains.auth.service.RateLimitService;
+import com.cyberacademy.security.SessionCookies;
+import com.cyberacademy.security.SessionService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+    private static final String SIGNUP_ACCEPTED = "Si necesitas verificar tu correo, recibirás un código.";
+    private final Executor registrationExecutor;
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
@@ -32,7 +41,9 @@ public class AuthController {
 
     public AuthController(AuthService authService, PasswordResetService passwordResetService,
                           SessionService sessions, SessionCookies cookies, CurrentUserProvider currentUser,
-                          RateLimitService rateLimit, PasswordTransportService passwordTransport) {
+                          RateLimitService rateLimit, PasswordTransportService passwordTransport,
+                          @Qualifier("registrationExecutor") Executor registrationExecutor) {
+        this.registrationExecutor = registrationExecutor;
         this.authService = authService;
         this.passwordResetService = passwordResetService;
         this.sessions = sessions;
@@ -67,11 +78,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<String>> register(@Valid @RequestBody RegisterRequest request) {
-        ApiResponse<String> response = authService.register(request);
-        if (!response.isSuccess()) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-        }
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return acceptSignup("register", request.getEmail(), () -> authService.register(request));
     }
 
     @PostMapping("/verify-otp")
@@ -85,11 +92,28 @@ public class AuthController {
 
     @PostMapping("/resend-otp")
     public ResponseEntity<ApiResponse<String>> resendOtp(@Valid @RequestBody ResendOtpRequest request) {
-        ApiResponse<String> response = authService.resendOtp(request);
-        if (!response.isSuccess()) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        return acceptSignup("resend-otp", request.getEmail(), () -> authService.resendOtp(request));
+    }
+
+    private ResponseEntity<ApiResponse<String>> acceptSignup(String operation, String email, Runnable work) {
+        var validation = authService.validateSignupRequest(operation, email);
+        if (!validation.valid()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(validation.message()));
         }
-        return ResponseEntity.ok(response);
+        try {
+            registrationExecutor.execute(() -> {
+                try {
+                    work.run();
+                } catch (RuntimeException ex) {
+                    // Avoid logging addresses, OTPs or provider exception messages.
+                    log.warn("Falló una solicitud de verificación ({}).", ex.getClass().getSimpleName());
+                }
+            });
+        } catch (RejectedExecutionException ex) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(ApiResponse.error("No se pudo aceptar la solicitud. Intenta más tarde."));
+        }
+        return ResponseEntity.accepted().body(ApiResponse.ok(SIGNUP_ACCEPTED, null));
     }
 
     @PostMapping("/login")

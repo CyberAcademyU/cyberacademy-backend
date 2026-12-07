@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -33,6 +34,7 @@ public class AuthService {
 
     private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
     private static final int LOCK_TIME_MINUTES = 15;
+    private static final String INVALID_SIGNUP_CODE = "Código inválido o vencido. Solicita uno nuevo si lo necesitas.";
 
     private final UserRepository userRepository;
     private final EmailOtpRepository otpRepository;
@@ -68,23 +70,30 @@ public class AuthService {
         this.passwordTransport = passwordTransport;
     }
 
+    public EmailAddressVerifier.Result validateSignupRequest(String operation, String address) {
+        String email = normalizeSignupEmail(address);
+        // Keep both IP and email limits on the request thread, before any queue or account lookup.
+        rateLimitService.check(operation + ":" + email);
+        return emailAddressVerifier.verify(email);
+    }
+
+    private static String normalizeSignupEmail(String address) {
+        return address.strip().toLowerCase(Locale.ROOT);
+    }
+
     @Transactional
-    public ApiResponse<String> register(RegisterRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
-
-        // Rate limiting por correo para evitar abusos en el registro
-        rateLimitService.check("register:" + email);
-
-        // 0. Validar que el dominio del correo exista y pueda recibir mensajes
-        //    (evita enviar el OTP a dominios mal escritos, que provocan rebotes)
-        EmailAddressVerifier.Result emailCheck = emailAddressVerifier.verify(email);
-        if (!emailCheck.valid()) {
-            return ApiResponse.error(emailCheck.message());
-        }
-
-        // 1. Validar si ya existe el correo
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            return ApiResponse.error("Este correo electrónico ya está registrado");
+    public void register(RegisterRequest request) {
+        String email = normalizeSignupEmail(request.getEmail());
+        var existing = userRepository.findLockedByEmailIgnoreCase(email);
+        if (existing.isPresent()) {
+            User user = existing.get();
+            // Never overwrite account details or invalidate a still-usable code on repeated signup.
+            if (canVerify(user) && otpRepository.findTopByUserIdAndTypeOrderByCreatedAtDescIdDesc(
+                    user.getId(), OtpType.EMAIL_VERIFICATION).filter(code -> !code.isUsed()
+                    && code.getExpiresAt().isAfter(OffsetDateTime.now())).isEmpty()) {
+                sendSignupCode(user, email);
+            }
+            return;
         }
 
         // La contraseña definitiva la establece quien controla el correo al verificarlo.
@@ -102,33 +111,38 @@ public class AuthService {
 
         User savedUser = userRepository.save(user);
 
-        // 4. Generar código numérico criptográfico de 6 dígitos
-        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+        sendSignupCode(savedUser, email);
+    }
 
+    private boolean canVerify(User user) {
+        return !user.isEmailVerified() && user.getStatus() == UserStatus.PENDING_VERIFICATION
+                && user.getCreatedAt().plusHours(24).isAfter(OffsetDateTime.now());
+    }
+
+    private void sendSignupCode(User user, String email) {
+        List<EmailOtp> previous = otpRepository.findByUserIdAndTypeAndIsUsedFalse(
+                user.getId(), OtpType.EMAIL_VERIFICATION);
+        previous.forEach(old -> old.setUsed(true));
+        if (!previous.isEmpty()) otpRepository.saveAll(previous);
+
+        String code = String.format(Locale.ROOT, "%06d", secureRandom.nextInt(1_000_000));
         EmailOtp otp = new EmailOtp();
-        otp.setUserId(savedUser.getId());
+        otp.setUserId(user.getId());
         otp.setEmail(email);
-        otp.setOtpHash(otpProtectionService.protect(savedUser.getId(), code));
+        otp.setOtpHash(otpProtectionService.protect(user.getId(), code));
         otp.setType(OtpType.EMAIL_VERIFICATION);
         otp.setExpiresAt(OffsetDateTime.now().plusMinutes(15));
         otp.setAttempts(0);
         otp.setUsed(false);
-
         otpRepository.save(otp);
 
-        // 5. Enviar el código por correo. Si falla, la transacción hace rollback
-        //    para no dejar un usuario registrado que no puede verificar su cuenta.
-        //    Nota de seguridad: el código en claro NO debe registrarse en los logs.
+        // Mail errors still roll back the transaction, without changing the public response.
         emailService.sendVerificationCode(email, user.getFirstName(), code);
-
-        log.info("Registro de estudiante creado y código de verificación enviado a [{}]", email);
-
-        return ApiResponse.ok("Usuario registrado. Revisa tu correo para obtener el código de verificación.", email);
     }
 
     @Transactional
     public ApiResponse<String> verifyOtp(VerifyOtpRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
+        String email = normalizeSignupEmail(request.getEmail());
 
         // Rate limiting por correo para evitar fuerza bruta en el código OTP
         rateLimitService.check("verify-otp:" + email);
@@ -139,24 +153,22 @@ public class AuthService {
         // El bloqueo del usuario serializa la verificación y el reenvío, incluso
         // cuando aún no existe una fila OTP que pueda bloquearse.
         var userOptional = userRepository.findLockedByEmailIgnoreCase(email);
-        if (userOptional.isEmpty() || userOptional.get().getStatus() != UserStatus.PENDING_VERIFICATION
-                || userOptional.get().isEmailVerified()
-                || !userOptional.get().getCreatedAt().plusHours(24).isAfter(OffsetDateTime.now())) {
-            return ApiResponse.error("No se encontró ningún código de verificación activo.");
+        if (userOptional.isEmpty() || !canVerify(userOptional.get())) {
+            return ApiResponse.error(INVALID_SIGNUP_CODE);
         }
         var otpOptional = otpRepository.findTopByUserIdAndTypeOrderByCreatedAtDescIdDesc(
                 userOptional.get().getId(), OtpType.EMAIL_VERIFICATION
         );
 
         if (otpOptional.isEmpty() || otpOptional.get().isUsed()) {
-            return ApiResponse.error("No se encontró ningún código de verificación activo.");
+            return ApiResponse.error(INVALID_SIGNUP_CODE);
         }
 
         EmailOtp otp = otpOptional.get();
 
         // Validar expiración
         if (OffsetDateTime.now().isAfter(otp.getExpiresAt())) {
-            return ApiResponse.error("El código de verificación ha expirado. Solicita uno nuevo.");
+            return ApiResponse.error(INVALID_SIGNUP_CODE);
         }
 
         // Validar intentos (comparación en tiempo constante para evitar timing attacks)
@@ -165,10 +177,10 @@ public class AuthService {
             if (otp.getAttempts() >= otp.getMaxAttempts()) {
                 otp.setUsed(true); // Invalidar por exceso de intentos
                 otpRepository.save(otp);
-                return ApiResponse.error("Has superado el número máximo de intentos. Solicita otro código.");
+                return ApiResponse.error(INVALID_SIGNUP_CODE);
             }
             otpRepository.save(otp);
-            return ApiResponse.error("Código incorrecto. Intentos restantes: " + (otp.getMaxAttempts() - otp.getAttempts()));
+            return ApiResponse.error(INVALID_SIGNUP_CODE);
         }
 
         // Código correcto: marcar como usado
@@ -188,43 +200,9 @@ public class AuthService {
 
     @Transactional
     public ApiResponse<String> resendOtp(ResendOtpRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
-
-        // Rate limiting por correo para evitar abuso en el reenvío de OTP
-        rateLimitService.check("resend-otp:" + email);
-
-        EmailAddressVerifier.Result emailCheck = emailAddressVerifier.verify(email);
-        if (!emailCheck.valid()) {
-            return ApiResponse.error(emailCheck.message());
-        }
-
-        var userOptional = userRepository.findLockedByEmailIgnoreCase(email);
-        if (userOptional.isEmpty() || userOptional.get().isEmailVerified()
-                || userOptional.get().getStatus() != UserStatus.PENDING_VERIFICATION
-                || !userOptional.get().getCreatedAt().plusHours(24).isAfter(OffsetDateTime.now())) {
-            log.info("Reenvío OTP omitido para [{}]: {}", email,
-                    userOptional.isEmpty() ? "usuario inexistente" : "usuario verificado");
-            return ApiResponse.ok("Si la cuenta requiere verificación, se enviará un código.", null);
-        }
-
-        User user = userOptional.get();
-        List<EmailOtp> previous = otpRepository.findByUserIdAndTypeAndIsUsedFalse(user.getId(), OtpType.EMAIL_VERIFICATION);
-        previous.forEach(old -> old.setUsed(true));
-        otpRepository.saveAll(previous);
-        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
-
-        EmailOtp otp = new EmailOtp();
-        otp.setUserId(user.getId());
-        otp.setEmail(email);
-        otp.setOtpHash(otpProtectionService.protect(user.getId(), code));
-        otp.setType(OtpType.EMAIL_VERIFICATION);
-        otp.setExpiresAt(OffsetDateTime.now().plusMinutes(15));
-        otpRepository.save(otp);
-
-        emailService.sendVerificationCode(email, user.getFirstName(), code);
-
-        log.info("Nuevo código de verificación enviado a [{}]", email);
-
+        String email = normalizeSignupEmail(request.getEmail());
+        userRepository.findLockedByEmailIgnoreCase(email).filter(this::canVerify)
+                .ifPresent(user -> sendSignupCode(user, email));
         return ApiResponse.ok("Si la cuenta requiere verificación, se enviará un código.", null);
     }
 
