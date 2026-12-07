@@ -57,7 +57,7 @@ class CookieAuthenticationTest {
                 new AuthResponse.UserSummary(id, "Test", "User", "test@example.com", "STUDENT"))));
         when(sessions.create(id)).thenReturn(new SessionService.Tokens("secret-access", "secret-refresh", 3600));
         var controller = new AuthController(auth, mock(PasswordResetService.class), sessions, new SessionCookies(true),
-                mock(CurrentUserProvider.class), mock(RateLimitService.class), mock(PasswordTransportService.class));
+                mock(CurrentUserProvider.class), mock(RateLimitService.class), mock(PasswordTransportService.class), Runnable::run);
         var mvc = MockMvcBuilders.standaloneSetup(controller).addFilters(new OriginCsrfFilter(List.of("https://migueltalavera.site"))).build();
         var result = mvc.perform(post("/auth/login").header("Origin", "https://migueltalavera.site")
                 .header("X-Requested-With", "CyberAcademy").contentType("application/json")
@@ -88,7 +88,7 @@ class CookieAuthenticationTest {
     @Test void anonymousRefreshAnswers401WithoutSpendingRateLimit() {
         var sessions = mock(SessionService.class); var limits = mock(RateLimitService.class);
         var controller = new AuthController(mock(AuthService.class), mock(PasswordResetService.class), sessions,
-                new SessionCookies(true), mock(CurrentUserProvider.class), limits, mock(PasswordTransportService.class));
+                new SessionCookies(true), mock(CurrentUserProvider.class), limits, mock(PasswordTransportService.class), Runnable::run);
         var response = new MockHttpServletResponse();
         assertEquals(401, controller.refresh(new MockHttpServletRequest("POST", "/auth/refresh"), response).getStatusCode().value());
         verifyNoInteractions(limits, sessions);
@@ -97,7 +97,7 @@ class CookieAuthenticationTest {
     @Test void refreshWithCookieIsStillRateLimited() {
         var sessions = mock(SessionService.class); var limits = mock(RateLimitService.class);
         var controller = new AuthController(mock(AuthService.class), mock(PasswordResetService.class), sessions,
-                new SessionCookies(true), mock(CurrentUserProvider.class), limits, mock(PasswordTransportService.class));
+                new SessionCookies(true), mock(CurrentUserProvider.class), limits, mock(PasswordTransportService.class), Runnable::run);
         var request = new MockHttpServletRequest("POST", "/auth/refresh");
         request.setCookies(new Cookie(SessionCookies.REFRESH, "some-refresh"));
         controller.refresh(request, new MockHttpServletResponse());
@@ -108,7 +108,7 @@ class CookieAuthenticationTest {
         var sessions = mock(SessionService.class);
         var controller = new AuthController(mock(AuthService.class), mock(PasswordResetService.class), sessions,
                 new SessionCookies(true), mock(CurrentUserProvider.class), mock(RateLimitService.class),
-                mock(PasswordTransportService.class));
+                mock(PasswordTransportService.class), Runnable::run);
         var request = new MockHttpServletRequest();
         request.setCookies(new Cookie(SessionCookies.ACCESS, "new-access"), new Cookie(SessionCookies.REFRESH, "new-refresh"));
         var response = new MockHttpServletResponse();

@@ -69,7 +69,7 @@ class RateLimitServiceTest {
         PasswordResetService reset = new PasswordResetService(users, mock(PasswordResetCodeRepository.class), passwords, limits, email, transport, mock(DeviceCredentialService.class));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, reset,
                 mock(com.cyberacademy.security.SessionService.class), new com.cyberacademy.security.SessionCookies(true),
-                mock(com.cyberacademy.security.CurrentUserProvider.class), limits, transport))
+                mock(com.cyberacademy.security.CurrentUserProvider.class), limits, transport, Runnable::run))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 
         for (int i = 0; i < 5; i++) {
