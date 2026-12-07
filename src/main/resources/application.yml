@@ -76,6 +76,10 @@ spring:
 
 # Seguridad y Tokens JWT
 security:
+  admin-mfa:
+    enabled: ${ADMIN_MFA_ENABLED:false}
+    enforced: ${ADMIN_MFA_ENFORCED:false}
+    encryption-key: ${ADMIN_MFA_ENCRYPTION_KEY:}
   session:
     secure: ${SESSION_COOKIE_SECURE:true}
   # Cifrado híbrido de las contraseñas en el navegador (ECDH P-256 + HKDF + AES-256-GCM).
