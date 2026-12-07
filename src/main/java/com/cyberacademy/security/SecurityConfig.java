@@ -1,6 +1,7 @@
 package com.cyberacademy.security;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +40,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, ObjectProvider<AdminMfaService> mfaProvider,
+            SessionService sessions) throws Exception {
         http
             .csrf(csrf -> csrf.disable()) // OriginCsrfFilter: Origin exacto + cabecera obligatoria.
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -48,6 +50,7 @@ public class SecurityConfig {
                 // El dispatch asíncrono solo reanuda una petición ya autenticada.
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 // Rutas públicas de autenticación
+                .requestMatchers("/auth/admin-mfa/**").hasRole("ADMIN")
                 .requestMatchers("/auth/me").authenticated()
                 .requestMatchers("/auth/google/link").authenticated()
                 // Huella: activar, listar y desactivar exigen sesión; pedir reto y entrar son públicos
@@ -75,6 +78,8 @@ public class SecurityConfig {
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
             );
 
+        var mfa = mfaProvider.getIfAvailable();
+        if (mfa != null) http.addFilterAfter(new AdminMfaFilter(mfa, sessions), JwtAuthenticationFilter.class);
         return http.build();
     }
 
