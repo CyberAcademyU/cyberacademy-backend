@@ -45,8 +45,7 @@ public class ProfilePhotoStorage {
 
     URI issueUpload(UUID version) {
         var path = "/object/upload/sign/" + BUCKET + "/" + staging(version);
-        return call(() -> signed(client.post().uri(uri(path)).contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of()).retrieve().body(JsonNode.class), "url", path));
+        return call(() -> signed(client.post().uri(uri(path)).retrieve().body(JsonNode.class), "url", path));
     }
 
     byte[] readStaging(UUID version) {
