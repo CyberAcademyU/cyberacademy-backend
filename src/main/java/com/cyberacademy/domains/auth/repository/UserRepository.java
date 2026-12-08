@@ -2,6 +2,7 @@ package com.cyberacademy.domains.auth.repository;
 
 import com.cyberacademy.domains.auth.model.User;
 import com.cyberacademy.domains.auth.model.UserStatus;
+import com.cyberacademy.domains.auth.model.UserRole;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -35,6 +36,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findSessionUser(@Param("id") UUID id, @Param("jti") String jti);
 
     @Modifying
-    @Query("delete from User u where u.status = :status and u.emailVerified = false and u.createdAt < :cutoff")
-    int deleteExpiredPending(@Param("status") UserStatus status, @Param("cutoff") OffsetDateTime cutoff);
+    @Query("""
+            delete from User u where u.status = :status and u.role = :role
+              and u.emailVerified = false and u.emailVerifiedAt is null and u.googleSubject is null
+              and u.createdAt <= :cutoff
+            """)
+    int deleteExpiredPending(@Param("status") UserStatus status, @Param("role") UserRole role,
+                             @Param("cutoff") OffsetDateTime cutoff);
 }
