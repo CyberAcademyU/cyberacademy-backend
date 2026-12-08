@@ -37,13 +37,12 @@
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 
-		<!-- Métricas técnicas para Grafana Cloud mediante OTLP/HTTPS -->
+		<!-- Health check del backend -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
-		<!-- Spring Boot 4 separa estos módulos: RestClient.Builder (Gemini, Gmail, Resend),
-		     la métrica http.server.requests y la exportación OTLP a Grafana. -->
+		<!-- RestClient.Builder para Gemini, Gmail y Resend. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-restclient</artifactId>
@@ -51,14 +50,6 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-micrometer-observation</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-opentelemetry</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>io.micrometer</groupId>
-			<artifactId>micrometer-registry-otlp</artifactId>
 		</dependency>
 
 		<!-- Seguridad & Autenticación -->
