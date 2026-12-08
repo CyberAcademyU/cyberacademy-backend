@@ -67,6 +67,24 @@ class GeminiServiceTest {
         server.verify();
     }
 
+    @Test void suppliesCurrentAdminMfaGuidanceForWebsiteQuestions() {
+        classifyAs("SOBRE_LA_WEB");
+        server.expect(anything())
+                .andExpect(jsonPath("$.systemInstruction.parts[0].text").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("obligatorio para administradores, no para estudiantes"),
+                        org.hamcrest.Matchers.containsString("con correo y contraseña como con Google"),
+                        org.hamcrest.Matchers.containsString("no llega por correo"),
+                        org.hamcrest.Matchers.containsString("«Mi perfil» → «Cuenta y seguridad» → «Segundo factor»"),
+                        org.hamcrest.Matchers.containsString("Cada código de recuperación se usa una sola vez"),
+                        org.hamcrest.Matchers.containsString("Nunca pidas ni repitas códigos del autenticador o de recuperación"))))
+                .andRespond(withSuccess("""
+                        {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Usa el código de tu app autenticadora."}]}}]}
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals("Usa el código de tu app autenticadora.", service.reply(
+                new RocuController.Chat("¿Dónde llega el código del MFA si entro con Google?", List.of())));
+        server.verify();
+    }
+
     @Test void quotaErrorsDoNotExposeProviderBody() {
         server.expect(anything()).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body("provider details"));
         var error = assertThrows(ResponseStatusException.class, () -> service.reply(chat));
