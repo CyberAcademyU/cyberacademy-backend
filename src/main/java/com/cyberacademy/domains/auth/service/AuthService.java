@@ -15,12 +15,14 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Date;
 import java.util.List;
@@ -47,7 +49,9 @@ public class AuthService {
     private final EmailAddressVerifier emailAddressVerifier;
     private final PasswordTransportService passwordTransport;
     private final SecureRandom secureRandom = new SecureRandom();
+    private final Clock signupClock;
 
+    @Autowired
     public AuthService(UserRepository userRepository,
                        EmailOtpRepository otpRepository,
                        RevokedTokenRepository revokedTokenRepository,
@@ -58,6 +62,16 @@ public class AuthService {
                        EmailService emailService,
                        EmailAddressVerifier emailAddressVerifier,
                        PasswordTransportService passwordTransport) {
+        this(userRepository, otpRepository, revokedTokenRepository, rateLimitService, passwordService,
+                otpProtectionService, jwtService, emailService, emailAddressVerifier, passwordTransport, Clock.systemUTC());
+    }
+
+    AuthService(UserRepository userRepository, EmailOtpRepository otpRepository,
+                RevokedTokenRepository revokedTokenRepository, RateLimitService rateLimitService,
+                PasswordService passwordService, OtpProtectionService otpProtectionService, JwtService jwtService,
+                EmailService emailService, EmailAddressVerifier emailAddressVerifier,
+                PasswordTransportService passwordTransport, Clock signupClock) {
+        this.signupClock = signupClock;
         this.userRepository = userRepository;
         this.otpRepository = otpRepository;
         this.revokedTokenRepository = revokedTokenRepository;
@@ -87,13 +101,21 @@ public class AuthService {
         var existing = userRepository.findLockedByEmailIgnoreCase(email);
         if (existing.isPresent()) {
             User user = existing.get();
-            // Never overwrite account details or invalidate a still-usable code on repeated signup.
-            if (canVerify(user) && otpRepository.findTopByUserIdAndTypeOrderByCreatedAtDescIdDesc(
-                    user.getId(), OtpType.EMAIL_VERIFICATION).filter(code -> !code.isUsed()
-                    && code.getExpiresAt().isAfter(OffsetDateTime.now())).isEmpty()) {
-                sendSignupCode(user, email);
+            var now = OffsetDateTime.now(signupClock);
+            if (!PendingSignup.isUnverifiedStudent(user)) return;
+            if (PendingSignup.isOpen(user, now)) {
+                // Never overwrite account details or invalidate a still-usable code on repeated signup.
+                if (otpRepository.findTopByUserIdAndTypeOrderByCreatedAtDescIdDesc(
+                        user.getId(), OtpType.EMAIL_VERIFICATION).filter(code -> !code.isUsed()
+                        && code.getExpiresAt().isAfter(now)).isEmpty()) {
+                    sendSignupCode(user, email);
+                }
+                return;
             }
-            return;
+            // Replace only an expired signup while holding its row lock. Flush first so the
+            // email is free before JPA inserts the replacement. PostgreSQL cascades its stale OTPs.
+            userRepository.delete(user);
+            userRepository.flush();
         }
 
         // La contraseña definitiva la establece quien controla el correo al verificarlo.
@@ -114,12 +136,9 @@ public class AuthService {
         sendSignupCode(savedUser, email);
     }
 
-    private boolean canVerify(User user) {
-        return !user.isEmailVerified() && user.getStatus() == UserStatus.PENDING_VERIFICATION
-                && user.getCreatedAt().plusHours(24).isAfter(OffsetDateTime.now());
-    }
-
     private void sendSignupCode(User user, String email) {
+        var deadline = PendingSignup.deadline(user);
+        if (!deadline.isAfter(OffsetDateTime.now(signupClock))) return;
         List<EmailOtp> previous = otpRepository.findByUserIdAndTypeAndIsUsedFalse(
                 user.getId(), OtpType.EMAIL_VERIFICATION);
         previous.forEach(old -> old.setUsed(true));
@@ -131,7 +150,7 @@ public class AuthService {
         otp.setEmail(email);
         otp.setOtpHash(otpProtectionService.protect(user.getId(), code));
         otp.setType(OtpType.EMAIL_VERIFICATION);
-        otp.setExpiresAt(OffsetDateTime.now().plusMinutes(15));
+        otp.setExpiresAt(deadline);
         otp.setAttempts(0);
         otp.setUsed(false);
         otpRepository.save(otp);
@@ -153,7 +172,8 @@ public class AuthService {
         // El bloqueo del usuario serializa la verificación y el reenvío, incluso
         // cuando aún no existe una fila OTP que pueda bloquearse.
         var userOptional = userRepository.findLockedByEmailIgnoreCase(email);
-        if (userOptional.isEmpty() || !canVerify(userOptional.get())) {
+        if (userOptional.isEmpty()
+                || !PendingSignup.isOpen(userOptional.get(), OffsetDateTime.now(signupClock))) {
             return ApiResponse.error(INVALID_SIGNUP_CODE);
         }
         var otpOptional = otpRepository.findTopByUserIdAndTypeOrderByCreatedAtDescIdDesc(
@@ -167,7 +187,8 @@ public class AuthService {
         EmailOtp otp = otpOptional.get();
 
         // Validar expiración
-        if (OffsetDateTime.now().isAfter(otp.getExpiresAt())) {
+        var now = OffsetDateTime.now(signupClock);
+        if (!otp.getExpiresAt().isAfter(now) || !PendingSignup.isOpen(userOptional.get(), now)) {
             return ApiResponse.error(INVALID_SIGNUP_CODE);
         }
 
@@ -201,7 +222,7 @@ public class AuthService {
     @Transactional
     public ApiResponse<String> resendOtp(ResendOtpRequest request) {
         String email = normalizeSignupEmail(request.getEmail());
-        userRepository.findLockedByEmailIgnoreCase(email).filter(this::canVerify)
+        userRepository.findLockedByEmailIgnoreCase(email).filter(user -> PendingSignup.isOpen(user, OffsetDateTime.now(signupClock)))
                 .ifPresent(user -> sendSignupCode(user, email));
         return ApiResponse.ok("Si la cuenta requiere verificación, se enviará un código.", null);
     }
