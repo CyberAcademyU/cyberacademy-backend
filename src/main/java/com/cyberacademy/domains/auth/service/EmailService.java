@@ -107,7 +107,7 @@ public class EmailService {
                                   <span style="display:inline-block;padding:16px 28px;background-color:#0f172a;color:#22d3ee;font-size:32px;letter-spacing:8px;border-radius:8px;font-weight:bold;">{{CODE}}</span>
                                 </div>
                                 <p style="margin:0 0 8px 0;font-size:14px;color:#475569;">
-                                  El código expira en <strong>15 minutos</strong>.
+                                  El código vence <strong>15 minutos después de que iniciaste el registro</strong>.
                                 </p>
                                 <p style="margin:0 0 24px 0;font-size:14px;color:#475569;">
                                   {{DISCLAIMER}}
