@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = MetricsHttpTest.TestApp.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "server.servlet.context-path="
+        properties = "server.servlet.context-path=")
 @AutoConfigureObservability
 class MetricsHttpTest {
     @Autowired TestRestTemplate http;
