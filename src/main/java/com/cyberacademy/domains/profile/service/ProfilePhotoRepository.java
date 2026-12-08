@@ -40,12 +40,63 @@ public class ProfilePhotoRepository {
     public void save(UUID userId, byte[] image) {
         jdbc.update("""
             INSERT INTO profile_photos(user_id, version, image) VALUES (:id, :version, :image)
-            ON CONFLICT (user_id) DO UPDATE SET version = EXCLUDED.version, image = EXCLUDED.image
+            ON CONFLICT (user_id) DO UPDATE SET version = EXCLUDED.version, image = EXCLUDED.image, in_storage = false
             """, Map.of("id", userId, "version", UUID.randomUUID(), "image", image));
     }
 
     public void delete(UUID userId) {
         jdbc.update("DELETE FROM profile_photos WHERE user_id = :id", Map.of("id", userId));
+    }
+
+    public Optional<UUID> storedOwner(UUID version) {
+        return jdbc.query("SELECT user_id FROM profile_photos WHERE version = :version AND in_storage",
+                Map.of("version", version), (rs, n) -> rs.getObject("user_id", UUID.class)).stream().findFirst();
+    }
+
+    public void issueUpload(UUID userId, UUID version) {
+        var params = Map.of("owner", userId, "version", version);
+        jdbc.queryForObject("SELECT id FROM users WHERE id = :owner FOR UPDATE", params, UUID.class);
+        Long count = jdbc.queryForObject("""
+            SELECT count(*) FROM profile_photo_uploads
+            WHERE user_id = :owner AND started_at > now() - interval '2 hours'
+            """, params, Long.class);
+        if (count != null && count >= 6)
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "Intenta cambiar la foto más tarde.");
+        jdbc.update("INSERT INTO profile_photo_uploads (version, user_id) VALUES (:version, :owner)", params);
+    }
+
+    public boolean lockUpload(UUID owner, UUID version) {
+        return !jdbc.query("""
+            SELECT t.version FROM profile_photo_uploads t
+            WHERE t.version = :version AND t.user_id = :owner
+              AND NOT t.completed AND t.started_at > now() - interval '10 minutes'
+            FOR UPDATE
+            """, Map.of("owner", owner, "version", version), (rs, n) -> rs.getObject(1, UUID.class)).isEmpty();
+    }
+
+    public void saveStored(UUID owner, UUID version) {
+        jdbc.update("UPDATE profile_photo_uploads SET completed = true WHERE version = :version", Map.of("version", version));
+        jdbc.update("""
+            INSERT INTO profile_photos(user_id, version, image, in_storage) VALUES (:owner, :version, NULL, true)
+            ON CONFLICT (user_id) DO UPDATE SET version = EXCLUDED.version, image = NULL, in_storage = true
+            """, Map.of("owner", owner, "version", version));
+    }
+
+    public record Cleanup(UUID version, boolean removeFinal) {}
+    public List<Cleanup> cleanupBatch() {
+        return jdbc.query("""
+            SELECT t.version, p.version IS NULL AS remove_final
+            FROM profile_photo_uploads t LEFT JOIN profile_photos p ON p.version = t.version
+            WHERE t.started_at < now() - interval '3 hours' AND (NOT t.staging_deleted OR p.version IS NULL)
+            ORDER BY t.started_at LIMIT 10
+            """, Map.of(), (rs, n) -> new Cleanup(rs.getObject("version", UUID.class), rs.getBoolean("remove_final")));
+    }
+
+    public void finishCleanup(Cleanup object) {
+        jdbc.update(object.removeFinal() ? "DELETE FROM profile_photo_uploads WHERE version = :version"
+                : "UPDATE profile_photo_uploads SET staging_deleted = true WHERE version = :version",
+                Map.of("version", object.version()));
     }
 
     public void convertLegacy(UUID version, byte[] image) {

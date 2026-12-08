@@ -20,7 +20,8 @@ class ProfilePhotoServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final CurrentUserProvider current = mock(CurrentUserProvider.class);
     private final ProfileService profiles = mock(ProfileService.class);
-    private final ProfilePhotoService service = new ProfilePhotoService(photos, users, current, profiles, mock(RateLimitService.class));
+    private final ProfilePhotoStorage storage = mock(ProfilePhotoStorage.class);
+    private final ProfilePhotoService service = new ProfilePhotoService(photos, users, current, profiles, mock(RateLimitService.class), storage);
 
     private User user(UserRole role, boolean visible) {
         var user = new User();
@@ -104,6 +105,39 @@ class ProfilePhotoServiceTest {
         service.chooseAvatar("op-02");
         verify(photos).delete(me.getId());
         assertEquals("op-02", me.getAvatar());
+    }
+
+    @Test void validatesAndStoresOnlySmallNormalizedImages() throws Exception {
+        var me = user(UserRole.STUDENT, true);
+        UUID version = UUID.randomUUID();
+        when(current.requireCurrentUser()).thenReturn(me);
+        when(storage.enabled()).thenReturn(true);
+        when(photos.lockUpload(me.getId(), version)).thenReturn(true);
+        when(storage.readStaging(version)).thenReturn(image("jpeg", 256, 256));
+        service.completeUpload(version);
+        verify(storage).putNormalized(eq(version), argThat(ProfilePhotoService::isWebp));
+        verify(photos).saveStored(me.getId(), version);
+    }
+
+    @Test void refusesUnknownUploadBeforeReadingStorage() {
+        var me = user(UserRole.STUDENT, false);
+        UUID version = UUID.randomUUID();
+        when(current.requireCurrentUser()).thenReturn(me);
+        when(storage.enabled()).thenReturn(true);
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.completeUpload(version)).getStatusCode().value());
+        verify(storage, never()).readStaging(any());
+    }
+
+    @Test void privateStorageRedirectHonorsLeaderboardVisibility() {
+        var viewer = user(UserRole.STUDENT, true);
+        var owner = user(UserRole.STUDENT, false);
+        UUID version = UUID.randomUUID();
+        when(storage.enabled()).thenReturn(true);
+        when(current.requireCurrentUser()).thenReturn(viewer);
+        when(photos.storedOwner(version)).thenReturn(Optional.of(owner.getId()));
+        when(users.findById(owner.getId())).thenReturn(Optional.of(owner));
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.redirect(version)).getStatusCode().value());
+        verify(storage, never()).issueRead(any());
     }
 
     private UUID stored(User owner) {

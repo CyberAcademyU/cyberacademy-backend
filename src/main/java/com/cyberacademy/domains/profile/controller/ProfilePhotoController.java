@@ -17,6 +17,16 @@ public class ProfilePhotoController {
     public ApiResponse<ProfileResponse> upload(@RequestPart("file") MultipartFile file) {
         return ApiResponse.ok("Foto actualizada", service.upload(file));
     }
+    @PostMapping("/photo/uploads")
+    public ApiResponse<ProfilePhotoService.UploadTicket> prepare() {
+        return ApiResponse.ok("Subida preparada", service.prepareUpload());
+    }
+
+    @PostMapping("/photo/uploads/{version}/complete")
+    public ApiResponse<ProfileResponse> complete(@PathVariable UUID version) {
+        return ApiResponse.ok("Foto actualizada", service.completeUpload(version));
+    }
+
     @DeleteMapping("/photo")
     public ApiResponse<ProfileResponse> remove() {
         return ApiResponse.ok("Foto eliminada", service.remove());
@@ -28,6 +38,9 @@ public class ProfilePhotoController {
     }
     @GetMapping("/photos/{version}")
     public ResponseEntity<byte[]> photo(@PathVariable UUID version) {
+        var redirect = service.redirect(version);
+        if (redirect != null) return ResponseEntity.status(HttpStatus.FOUND).location(redirect)
+                .cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer").build();
         byte[] image = service.read(version);
         MediaType type = ProfilePhotoService.isWebp(image) ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
         return ResponseEntity.ok().contentType(type)
