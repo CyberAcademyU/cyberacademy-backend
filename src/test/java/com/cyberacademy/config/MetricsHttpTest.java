@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(classes = MetricsHttpTest.TestApp.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"server.servlet.context-path=", "management.otlp.metrics.export.enabled=false"})
+        properties = "server.servlet.context-path=")
 @AutoConfigureObservability
 class MetricsHttpTest {
     @Autowired TestRestTemplate http;
@@ -32,6 +32,12 @@ class MetricsHttpTest {
         var timer = metrics.find("http.server.requests").tag("status", "429").timer();
         assertThat(timer).isNotNull();
         assertThat(timer.getId().getTag("application")).isEqualTo("cyberacademy-backend");
+        assertThat(http.getForEntity("/actuator/metrics", String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void exposesHealthWithoutPublishingMetrics() {
+        assertThat(http.getForEntity("/actuator/health", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(http.getForEntity("/actuator/metrics", String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 

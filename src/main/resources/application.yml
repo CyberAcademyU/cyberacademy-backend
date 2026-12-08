@@ -109,7 +109,7 @@ security:
 app:
   time-zone: ${APP_TIME_ZONE:America/Panama}
 
-# Exportación de métricas desactivada hasta configurar Grafana Cloud.
+# Comprobación de salud y métricas internas del backend.
 management:
   endpoints:
     # Ningún endpoint de actuator se expone salvo los listados abajo.
@@ -139,16 +139,3 @@ management:
   metrics:
     tags:
       application: cyberacademy-backend
-  otlp:
-    metrics:
-      export:
-        enabled: ${GRAFANA_METRICS_ENABLED:false}
-        url: ${GRAFANA_OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
-        step: 60s
-        headers:
-          Authorization: ${GRAFANA_OTLP_AUTHORIZATION:}
-  # Desde Spring Boot 3.4 los atributos de recurso OTLP se definen aquí (antes en
-  # management.otlp.metrics.export.resource-attributes, que ya no existe).
-  opentelemetry:
-    resource-attributes:
-      service.name: cyberacademy-backend
