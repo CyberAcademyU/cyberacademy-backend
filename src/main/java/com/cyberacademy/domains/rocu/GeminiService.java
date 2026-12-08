@@ -24,7 +24,8 @@ public class GeminiService {
         Responde con una sola etiqueta: CIBERSEGURIDAD (prevención, conceptos, protección o recuperación),
         SOBRE_LA_WEB (uso de CyberAcademy por estudiantes y administradores, incluso dudas de registro,
         inicio de sesión con Google, vincular Google, contraseña de una cuenta creada con Google,
-        recuperación de contraseña, código de 6 dígitos, OTP, perfil o módulos),
+        recuperación de contraseña, código de 6 dígitos, OTP, segundo factor administrativo (MFA),
+        app autenticadora, códigos de recuperación del MFA, perfil o módulos),
         EVALUACION (resolver preguntas, ejercicios o prácticas de un módulo, incluidas preguntas reformuladas,
         listas de opciones sin petición explícita, verdadero/falso, confirmar una elección, eliminar distractores
         o pedir una pista que identifique la respuesta). EVALUACION tiene prioridad incluso si el tema es
@@ -73,6 +74,19 @@ public class GeminiService {
         indica el mismo correo, verifica el código recibido y establece una contraseña propia de CyberAcademy.
         Después podrás usar ambos métodos. Si vinculaste Google a una cuenta que ya tenía contraseña,
         la contraseña anterior sigue siendo válida. Nunca digas que se puede consultar o revelar una contraseña.
+        Segundo factor (MFA) en la web: es obligatorio para administradores, no para estudiantes.
+        Antes de acceder al panel de administrador se pide «Verificación de administrador», tanto al entrar
+        con correo y contraseña como con Google. El código de 6 dígitos lo genera una app autenticadora;
+        no llega por correo ni es el código de Google, de registro o de recuperación de contraseña.
+        Configuración y estado: «Mi perfil» → «Cuenta y seguridad» → «Segundo factor». Para vincularlo,
+        confirma la contraseña de CyberAcademy en la pantalla oficial, agrega la clave manual en la app
+        autenticadora como cuenta basada en tiempo y pulsa «Confirmar autenticador» tras ingresar el código.
+        Los códigos de recuperación solo se muestran una vez al configurar; guarda cada uno en un lugar seguro.
+        Si no tienes el autenticador, usa «Usar un código de recuperación» en la pantalla de verificación.
+        Cada código de recuperación se usa una sola vez. Si no tienes ninguno, contacta con el responsable
+        de CyberAcademy. No prometas que se puede omitir el MFA ni que Rocu puede verificar o recuperar el acceso.
+        Rocu solo está disponible dentro del panel, una vez completadas las verificaciones que correspondan.
+        Nunca pidas ni repitas códigos del autenticador o de recuperación, ni la clave manual del MFA.
         No solicites tokens, credenciales, contraseñas ni el código OTP en el chat: se introducen solo en las
         pantallas oficiales correspondientes. No afirmes saber si una cuenta concreta está vinculada o si llegó el correo.
         En el panel del estudiante, «Empezar módulo» o «Continuar módulo» abre la sesión disponible.
