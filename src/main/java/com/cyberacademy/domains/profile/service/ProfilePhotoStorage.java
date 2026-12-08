@@ -25,8 +25,8 @@ public class ProfilePhotoStorage {
     private final RestClient client;
 
     public ProfilePhotoStorage(
-            @Value("${app.profile-photo-storage-url:}") String origin,
-            @Value("${app.profile-photo-storage-key:}") String key) {
+            @Value("${APP_PROFILE_PHOTO_STORAGE_URL:}") String origin,
+            @Value("${APP_PROFILE_PHOTO_STORAGE_KEY:}") String key) {
         if (origin.isBlank() && key.isBlank()) {
             root = null;
             client = null;
