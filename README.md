@@ -6,7 +6,7 @@ API REST de una plataforma web para aprender ciberseguridad con módulos, ejerci
 
 > Este README está en `master`, la rama predeterminada de GitHub. El recorrido, las rutas y el entorno local descritos abajo corresponden a `develop`, la rama que usa la web publicada. Para revisar o reproducir esa implementación, selecciona `develop` en ambos repositorios.
 
-## Recorrido para la revisión docente
+## Uso de la plataforma
 
 1. **Sin cuenta:** abre la web y revisa el catálogo público. Puedes consultar el listado de módulos sin crear una cuenta.
 2. **Como estudiante:** en una demostración coordinada, usa una cuenta de prueba. En el registro por correo, introduce primero nombre, apellido y correo. En el paso de verificación, escribe el código recibido y elige la contraseña. El alta pendiente vence a los 15 minutos desde el inicio; reenviar el código no extiende ese plazo. El acceso con Google es una alternativa desde la pantalla de inicio de sesión.
