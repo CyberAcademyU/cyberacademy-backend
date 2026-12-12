@@ -33,9 +33,15 @@ RUN JWT_SECRET=cds-training-only-not-a-real-secret-0123456789abcdef0123456789 \
  && test -s app.jsa && chmod 444 app.jsa
 USER app
 
-# Heap = 50 % de la memoria del contenedor (256 MB de 512 MB en Render Free). El resto lo usan
-# metaspace, hilos y caché de código: con 75 % Render mataba el contenedor por memoria.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC -XX:SharedArchiveFile=app.jsa"
+# Presupuesto de memoria para los 512 MB de Render Free. Medido al arrancar: la parte que no es
+# heap (metaspace, símbolos, caché de código, hilos) ronda 210 MB, y con el heap en 50 % (256 MB)
+# el proceso quedaba al borde del límite en cuanto el heap crecía.
+#  - Heap al 40 % (~205 MB): tras arrancar, los datos vivos son ~65 MB.
+#  - Caché de código 48 MB y solo compilador C1: menos memoria y arranque más rápido.
+#  - Metaspace con tope de 160 MB (usa ~95 MB) y pila de hilos de 512 KB.
+#  - MALLOC_ARENA_MAX=2 evita que glibc reserve una arena de memoria por hilo.
+ENV MALLOC_ARENA_MAX=2
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=40 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC -XX:SharedArchiveFile=app.jsa -Xss512k -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=32m"
 
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "backend-0.0.1-SNAPSHOT.jar"]

@@ -63,6 +63,27 @@ class ProfilePhotoServiceTest {
         verify(photos, times(1)).convertLegacy(any(), any());
     }
 
+    @Test void largePhotoIsDecodedSubsampledAndKeepsTheCenteredCrop() throws Exception {
+        // 4000x2000: solo el cuadrado central (x 1000-3000) es verde; los márgenes son rojos.
+        var source = new BufferedImage(4000, 2000, BufferedImage.TYPE_INT_RGB);
+        var g = source.createGraphics();
+        g.setColor(java.awt.Color.RED);
+        g.fillRect(0, 0, 4000, 2000);
+        g.setColor(java.awt.Color.GREEN);
+        g.fillRect(1000, 0, 2000, 2000);
+        g.dispose();
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(source, "png", out);
+
+        var result = WebPCodec.decodeImage(ProfilePhotoService.normalize(out.toByteArray()));
+        assertEquals(256, result.getWidth());
+        assertEquals(256, result.getHeight());
+        for (int x : new int[] {8, 128, 247}) {
+            int rgb = result.getRGB(x, 128);
+            assertTrue(((rgb >> 8) & 0xff) > ((rgb >> 16) & 0xff), "el recorte debe quedar en el centro verde");
+        }
+    }
+
     @Test void webpIsSmallerThanJpegForRepresentativeGradient() throws Exception {
         var source = new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++)
