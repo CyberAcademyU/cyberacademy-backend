@@ -163,6 +163,9 @@ public class ProfilePhotoService {
         if (!self && !admin && !leaderboard) throw notFound();
     }
 
+    /** Lado corto mínimo, en píxeles, de la imagen decodificada antes de reducirla a 256 px. */
+    static final int DECODE_SHORT_EDGE = 512;
+
     /** Bound pixels before decoding; re-encode PNG/JPEG to WebP without metadata. */
     static byte[] normalize(byte[] bytes) throws IOException {
         return normalize(bytes, 6000);
@@ -180,8 +183,15 @@ public class ProfilePhotoService {
                 if (!Set.of("png", "jpeg", "jpg").contains(format)) throw invalid();
                 int width = reader.getWidth(0), height = reader.getHeight(0);
                 if (width < 1 || height < 1 || width > maxEdge || height > maxEdge || (long) width * height > 16000000) throw invalid();
-                var source = reader.read(0);
-                int edge = Math.min(width, height), x = (width - edge) / 2, y = (height - edge) / 2;
+                // Decodificar submuestreado: la miniatura final es de 256 px, así que basta con que
+                // el lado corto quede en ~512 px. Una foto de 16 MP ocupaba ~64 MB de heap al
+                // decodificarse entera; así ocupa 1-3 MB y no empuja al contenedor fuera de 512 MB.
+                int step = Math.max(1, Math.min(width, height) / DECODE_SHORT_EDGE);
+                var param = reader.getDefaultReadParam();
+                param.setSourceSubsampling(step, step, 0, 0);
+                var source = reader.read(0, param);
+                int sw = source.getWidth(), sh = source.getHeight();
+                int edge = Math.min(sw, sh), x = (sw - edge) / 2, y = (sh - edge) / 2;
                 var target = new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB);
                 var graphics = target.createGraphics();
                 try {

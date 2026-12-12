@@ -15,6 +15,12 @@ server:
     mime-types: application/json,application/xml,text/html,text/plain,text/css,application/javascript
     # Respuestas pequeñas no compensan el coste de CPU de comprimir.
     min-response-size: 2048
+  tomcat:
+    threads:
+      # Tomcat crea hasta 200 hilos por defecto. Con Argon2 limitado a 2 operaciones y el pool
+      # de BD en 4, más de 40 hilos solo esperan y consumen pila. Los SSE no ocupan hilo.
+      max: 40
+      min-spare: 4
   servlet:
     context-path: /api/v1 # Todas las rutas iniciarán con /api/v1
 
@@ -42,8 +48,10 @@ spring:
     password: ${SUPABASE_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 10
-      minimum-idle: 2
+      # Con 512 MB y una sola instancia, 10 conexiones no aportan: cada una ocupa memoria en
+      # la JVM y en Supabase. 4 cubren las peticiones simultáneas reales de la plataforma.
+      maximum-pool-size: 4
+      minimum-idle: 1
       idle-timeout: 30000
       connection-timeout: 20000
 
